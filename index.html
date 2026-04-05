@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>WPS Smart Ultimate PRO</title>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+<style>
+body { font-family: Tahoma; direction:ltr; background:#f5f7f8; padding:20px; }
+.container { background:#fff; padding:20px; border-radius:10px; }
+table { width:100%; border-collapse:collapse; margin-top:10px; }
+th,td { border:1px solid #ddd; padding:6px; text-align:center; }
+th { background:#2c3e50; color:white; }
+input,select { width:100%; border:none; outline:none; text-align:center; }
+button { margin-top:10px; padding:10px; background:#27ae60; color:white; border:none; cursor:pointer; }
+.delete-btn { background:red; }
+
+.valid-cell { background:#ccffcc; }
+.invalid-cell { background:#ffcccc; }
+.warning-cell { background:#fff3cd; }
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>WPS Smart Ultimate PRO</h2>
+
+<input type="file" accept=".xlsx" onchange="importExcel(event)">
+
+<table>
+<thead>
+<tr>
+<th>Bank Name</th>
+<th>IBAN</th>
+<th>Employee Name</th>
+<th>Employee Number</th>
+<th>National ID</th>
+<th>Salary</th>
+<th>Basic</th>
+<th>Housing</th>
+<th>Other</th>
+<th>Deductions</th>
+<th>Remarks</th>
+<th>Department</th>
+<th>❌</th>
+</tr>
+</thead>
+
+<tbody id="tableBody"></tbody>
+</table>
+
+<button onclick="addRow()">➕ Add Row</button>
+<button onclick="exportWPS()">📤 Export WPS</button>
+<button onclick="exportExcel()">📊 Export Excel</button>
+<button onclick="exportCSV()">📄 Export CSV</button>
+
+</div>
+
+<script>
+
+// ===== BANK MAP =====
+let bankMap = {
+"8000":"Al Rajhi Bank",
+"0500":"Alinma Bank",
+"1000":"National Commercial Bank",
+"2000":"Riyad Bank",
+"3000":"Arab National Bank",
+"3040":"Arab National Bank",
+"4000":"The Saudi British Bank",
+"6000":"SAMBA Financial Group",
+"7000":"Saudi Investment Bank",
+"1500":"Bank Albilad",
+"2010":"Bank AlJazira",
+"1010":"Saudi Fransi Bank"
+};
+
+// ===== ADD ROW =====
+function addRow(){
+let options="<option></option>";
+Object.values(bankMap).forEach(b=> options+=`<option>${b}</option>`);
+
+let row=`<tr>
+<td><select class="bank">${options}</select></td>
+<td><input maxlength="24" oninput="handleIBAN(this)"></td>
+<td><input oninput="handleName(this)"></td>
+<td><input oninput="noSpaces(this)"></td>
+<td><input oninput="handleID(this)"></td>
+<td><input type="number" oninput="validateNumber(this)"></td>
+<td><input type="number" oninput="validateNumber(this)"></td>
+<td><input type="number" oninput="validateNumber(this)"></td>
+<td><input type="number" oninput="validateNumber(this)"></td>
+<td><input type="number" oninput="validateNumber(this)"></td>
+<td><input oninput="noSpaces(this)"></td>
+<td><input oninput="noSpaces(this)"></td>
+<td><button class="delete-btn" onclick="this.closest('tr').remove()">X</button></td>
+</tr>`;
+
+document.getElementById("tableBody").insertAdjacentHTML("beforeend",row);
+}
+
+// ===== HELPERS =====
+function noSpaces(input){
+input.value=input.value.replace(/\s/g,'');
+}
+
+function handleName(input){
+input.classList.remove("valid-cell","warning-cell");
+input.value.length>2 ? input.classList.add("valid-cell") : input.classList.add("warning-cell");
+}
+
+function validateNumber(input){
+input.value=input.value.replace(/[^0-9.]/g,'');
+input.classList.remove("valid-cell","invalid-cell");
+parseFloat(input.value)>0 ? input.classList.add("valid-cell") : input.classList.add("invalid-cell");
+}
+
+// ===== SAUDI ID VALIDATION =====
+function validateSaudiID(id){
+if(!/^\d{10}$/.test(id)) return false;
+let sum=0;
+for(let i=0;i<9;i++){
+let n=parseInt(id[i]);
+if(i%2===0){
+n*=2;
+if(n>9) n=Math.floor(n/10)+(n%10);
+}
+sum+=n;
+}
+let check=(10-(sum%10))%10;
+return check===parseInt(id[9]);
+}
+
+function handleID(input){
+input.value=input.value.replace(/\D/g,'');
+input.classList.remove("valid-cell","invalid-cell","warning-cell");
+
+if(input.value.length===10){
+validateSaudiID(input.value) ? input.classList.add("valid-cell") : input.classList.add("invalid-cell");
+}
+else if(input.value.length>0){
+input.classList.add("warning-cell");
+}
+else{
+input.classList.add("invalid-cell");
+}
+}
+
+// ===== IBAN =====
+function handleIBAN(input){
+let val=input.value.toUpperCase().replace(/[^A-Z0-9]/g,'');
+if(!val.startsWith("SA")) val="SA"+val;
+input.value=val.slice(0,24);
+
+input.classList.remove("valid-cell","invalid-cell");
+
+if(val.length!==24 || !validateIBAN(val)){
+input.classList.add("invalid-cell");
+return;
+}
+
+let code=val.substring(4,8);
+if(bankMap[code]){
+input.classList.add("valid-cell");
+input.closest("tr").querySelector(".bank").value=bankMap[code];
+}else{
+input.classList.add("invalid-cell");
+}
+}
+
+function validateIBAN(iban){
+let r=iban.slice(4)+iban.slice(0,4);
+let n="";
+for(let c of r){ n+=isNaN(c)?(c.charCodeAt(0)-55):c; }
+let m=0;
+for(let d of n){ m=(m*10+parseInt(d))%97; }
+return m===1;
+}
+
+// ===== HELP =====
+function fill(v){ return (v===""||v==null)?0:v; }
+function hasErrors(){ return document.querySelectorAll(".invalid-cell,.warning-cell").length>0; }
+
+// ===== IMPORT =====
+function importExcel(e){
+
+let file=e.target.files[0];
+if(!file) return;
+
+let reader=new FileReader();
+
+reader.onload=function(ev){
+
+let wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'});
+let rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:""});
+
+document.getElementById("tableBody").innerHTML="";
+
+rows.forEach(r=>{
+
+let iban=String(r[1]||"").replace(/\s/g,'');
+
+if(!(iban.startsWith("SA") && iban.length>=2)) return;
+
+addRow();
+
+let last=document.querySelector("#tableBody tr:last-child");
+let inputs=last.querySelectorAll("input");
+
+inputs[0].value=iban;
+inputs[1].value=fill(r[2]);
+inputs[2].value=fill(r[3]);
+inputs[3].value=fill(r[4]);
+inputs[4].value=fill(r[5]);
+inputs[5].value=fill(r[6]);
+inputs[6].value=fill(r[7]);
+inputs[7].value=fill(r[8]);
+inputs[8].value=fill(r[9]);
+inputs[9].value=fill(r[10]);
+inputs[10].value=fill(r[11]);
+
+handleIBAN(inputs[0]);
+handleName(inputs[1]);
+noSpaces(inputs[2]);
+handleID(inputs[3]);
+validateNumber(inputs[4]);
+
+});
+
+alert("✅ تم الاستيراد");
+};
+
+reader.readAsArrayBuffer(file);
+}
+
+// ===== EXPORT WPS =====
+function exportWPS(){
+
+if(hasErrors()){
+alert("❌ لا يمكن التصدير — يوجد أخطاء");
+document.querySelector(".invalid-cell,.warning-cell")?.scrollIntoView({behavior:"smooth"});
+return;
+}
+
+let rows=document.querySelectorAll("#tableBody tr");
+
+let date=new Date().toISOString().slice(0,10).replace(/-/g,'');
+
+let total=0,count=0,txt="";
+
+txt+="000000000001G"+date+date+"000000000000000000"+
+String(rows.length).padStart(6,'0')+
+"000000000000SAR00000"+
+"".padEnd(140,' ')+"\n";
+
+rows.forEach((row,i)=>{
+
+let inputs=row.querySelectorAll("input");
+
+let iban=inputs[0].value;
+let name=(inputs[1].value||"").toUpperCase();
+let emp=inputs[2].value||(1000+i);
+let salary=+inputs[4].value||0;
+
+total+=salary;
+count++;
+
+let code=iban.substring(4,8);
+
+txt+=String(emp).padStart(10,'0');
+txt+=code.padEnd(12,' ');
+txt+=iban.padEnd(24,' ');
+txt+=name.padEnd(35,' ');
+txt+=String(Math.round(salary*100)).padStart(15,'0');
+
+txt+="000000000000000".repeat(4);
+txt+="SAR00000";
+txt+="".padEnd(50,' ')+"\n";
+});
+
+txt+=String(count).padStart(6,'0');
+txt+=String(Math.round(total*100)).padStart(15,'0');
+
+let blob=new Blob([txt]);
+let a=document.createElement("a");
+a.href=URL.createObjectURL(blob);
+a.download="WPS_SA.txt";
+a.click();
+}
+
+// ===== EXPORT EXCEL =====
+function exportExcel(){
+let data=[["Bank","IBAN","Name","Emp","ID","Salary"]];
+document.querySelectorAll("#tableBody tr").forEach(row=>{
+let i=row.querySelectorAll("input");
+data.push([row.querySelector(".bank").value,i[0].value,i[1].value,i[2].value,i[3].value,i[4].value]);
+});
+let ws=XLSX.utils.aoa_to_sheet(data);
+let wb=XLSX.utils.book_new();
+XLSX.utils.book_append_sheet(wb,ws,"Data");
+XLSX.writeFile(wb,"WPS.xlsx");
+}
+
+// ===== CSV =====
+function exportCSV(){
+let csv="";
+document.querySelectorAll("#tableBody tr").forEach(row=>{
+let i=row.querySelectorAll("input");
+csv+=[row.querySelector(".bank").value,i[0].value,i[1].value,i[2].value,i[3].value,i[4].value].join(",")+"\n";
+});
+let blob=new Blob([csv]);
+let a=document.createElement("a");
+a.href=URL.createObjectURL(blob);
+a.download="WPS.csv";
+a.click();
+}
+
+// START
+addRow();
+
+</script>
+
+</body>
+</html>
